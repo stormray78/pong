@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#10231f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Pong</title>
+<style>
+:root{--court:#10231f;--line:#2b4a42;--ink:#f1efe6;--accent:#f2b134;--cpu:#7fa89c;
+  box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);}
+html,body{height:100%;margin:0;background:var(--court);overflow:hidden;overscroll-behavior:none;
+  -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;
+  font-family:"Trebuchet MS",system-ui,sans-serif;}
+canvas{display:block;width:100%;height:100%;touch-action:none;}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+(function(){
+  var cv=document.getElementById('c'),ctx=cv.getContext('2d');
+  var W,H,dpr,pw,ph,br;
+  var cs=getComputedStyle(document.documentElement);
+  var C={court:'#10231f',line:'#2b4a42',ink:'#f1efe6',accent:'#f2b134',cpu:'#7fa89c'};
+  var state='ready',pS=0,cS=0,WIN=7,msg='';
+  var px,cx,bx,by,vx,vy,flash=0;
+
+  function resize(){
+    dpr=window.devicePixelRatio||1;
+    W=cv.clientWidth;H=cv.clientHeight;
+    cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+    pw=Math.max(70,W*0.24);ph=12;br=Math.max(7,W*0.018);
+    if(px==null){px=cx=W/2;bx=W/2;by=H/2;vx=vy=0;}
+    px=Math.min(Math.max(px,pw/2),W-pw/2);
+  }
+  window.addEventListener('resize',resize);resize();
+
+  function serve(dir){
+    bx=W/2;by=H/2;
+    var sp=H*0.0085;
+    var ang=(Math.random()*0.8-0.4);
+    vx=sp*Math.sin(ang)*1.4;vy=dir*sp*Math.cos(ang);
+  }
+  function startMatch(){pS=cS=0;serve(Math.random()<0.5?1:-1);state='play';}
+
+  function setX(e){
+    var r=cv.getBoundingClientRect();
+    px=Math.min(Math.max(e.clientX-r.left,pw/2),W-pw/2);
+  }
+  cv.addEventListener('pointerdown',function(e){
+    cv.setPointerCapture(e.pointerId);setX(e);
+    if(state==='ready'||state==='over')startMatch();
+    else if(state==='point'){state='play';}
+  });
+  cv.addEventListener('pointermove',function(e){setX(e);});
+
+  function point(who){
+    if(who==='p')pS++;else cS++;
+    flash=18;
+    if(pS>=WIN||cS>=WIN){state='over';msg=pS>=WIN?'You win':'Computer wins';return;}
+    state='point';serve(who==='p'?-1:1);vx=vy=0;
+    // hold ball until tap; remember direction
+    setTimeout(function(){if(state==='point'){var d=who==='p'?-1:1;serve(d);state='play';}},900);
+  }
+
+  function step(){
+    if(state==='play'){
+      bx+=vx;by+=vy;
+      if(bx<br){bx=br;vx=-vx;}
+      if(bx>W-br){bx=W-br;vx=-vx;}
+      var py=H-46-ph,cy=46;
+      // CPU
+      var maxS=W*0.0085+Math.min(pS+cS,12)*0.12;
+      var target=bx+(vy<0?0:(W/2-bx)*0.4);
+      var d=target-cx;cx+=Math.max(-maxS,Math.min(maxS,d*0.5));
+      cx=Math.min(Math.max(cx,pw/2),W-pw/2);
+      // player paddle
+      if(vy>0&&by+br>=py&&by+br<=py+ph+vy+4&&Math.abs(bx-px)<=pw/2+br){
+        var off=(bx-px)/(pw/2);
+        var sp=Math.min(Math.hypot(vx,vy)*1.05,H*0.02);
+        var a=off*0.95;
+        vx=sp*Math.sin(a);vy=-sp*Math.cos(a);by=py-br;
+      }
+      // CPU paddle
+      if(vy<0&&by-br<=cy+ph&&by-br>=cy-4+vy&&Math.abs(bx-cx)<=pw/2+br){
+        var off2=(bx-cx)/(pw/2);
+        var sp2=Math.min(Math.hypot(vx,vy)*1.03,H*0.02);
+        var a2=off2*0.95;
+        vx=sp2*Math.sin(a2);vy=sp2*Math.cos(a2);by=cy+ph+br;
+      }
+      if(by>H+br)point('c');
+      else if(by<-br)point('p');
+    }
+    if(flash>0)flash--;
+  }
+
+  function draw(){
+    ctx.fillStyle=C.court;ctx.fillRect(0,0,W,H);
+    // centre line
+    ctx.strokeStyle=C.line;ctx.lineWidth=3;ctx.setLineDash([12,14]);
+    ctx.beginPath();ctx.moveTo(0,H/2);ctx.lineTo(W,H/2);ctx.stroke();ctx.setLineDash([]);
+    // scores
+    ctx.font='700 '+Math.round(W*0.2)+'px "Trebuchet MS",system-ui,sans-serif';
+    ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillStyle=C.line;
+    ctx.fillText(cS,W/2,H*0.3);ctx.fillText(pS,W/2,H*0.7);
+    // paddles
+    ctx.fillStyle=C.cpu;rr(cx-pw/2,46,pw,ph,6);
+    ctx.fillStyle=C.ink;rr(px-pw/2,H-46-ph,pw,ph,6);
+    // ball
+    ctx.fillStyle=flash>0?C.ink:C.accent;
+    ctx.beginPath();ctx.arc(bx,by,br,0,Math.PI*2);ctx.fill();
+    // overlays
+    ctx.fillStyle=C.ink;
+    if(state==='ready'){
+      big('Pong',H*0.42);small('Drag to move your paddle',H*0.5);small('First to '+WIN+' wins. Tap to start.',H*0.55);
+    }else if(state==='over'){
+      big(msg,H*0.42);small(pS+' to '+cS,H*0.5);small('Tap to play again',H*0.56);
+    }
+  }
+  function big(t,y){ctx.font='700 '+Math.round(W*0.13)+'px "Trebuchet MS",system-ui,sans-serif';ctx.fillStyle=C.accent;ctx.fillText(t,W/2,y);ctx.fillStyle=C.ink;}
+  function small(t,y){ctx.font='400 '+Math.round(Math.max(15,W*0.043))+'px "Trebuchet MS",system-ui,sans-serif';ctx.fillText(t,W/2,y);}
+  function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();ctx.fill();}
+
+  function loop(){step();draw();requestAnimationFrame(loop);}
+  loop();
+})();
+if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){});});}
+</script>
+</body>
+</html>
